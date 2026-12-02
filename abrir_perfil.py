@@ -5,6 +5,13 @@ guardada en el perfil (perfiles/ALIAS, o el "perfil" de la cuenta).
 
     python abrir_perfil.py TS1
     python abrir_perfil.py LUCID      (el login de una firma, ver "logins")
+    python abrir_perfil.py TOP1 --normal
+
+--normal abre un Edge COMUN (el instalado, sin Playwright) sobre el perfil.
+Hace falta para entrar con Google: en un navegador abierto por Playwright,
+Google dice "este navegador no es seguro" y no deja iniciar sesion (TopstepX,
+02/12/2026: ya solo acepta "Continue with Google"). La sesion queda en el
+mismo perfil y el bot la usa igual.
 
 Se niega si el listener esta corriendo: un perfil de Chromium no se puede
 abrir desde dos procesos, y el listener lo usa para operar. Pararlo antes:
@@ -16,14 +23,27 @@ Al terminar el login, cerra la ventana del navegador: el script termina solo.
 Despues se vuelve a levantar el listener.
 """
 
+import os
+import shutil
 import subprocess
 import sys
+import time
+from pathlib import Path
 
 from config import Cuenta, es_sin_configurar
 import ejecutor_web
 from ejecutor_web import ARGS_SIN_FRENOS
 
 SCRIPT_LISTENER = "listener_futuros.py"
+OPCION_NORMAL = "--normal"
+
+# Si Edge termina antes de esto, no era la ventana del login: casi seguro ya
+# habia un Edge con ese perfil abierto y le paso la pagina a ese.
+SEGUNDOS_MINIMOS_ABIERTO = 5
+
+# Se busca al llamar (no al importar): la red de seguridad de los tests lo
+# reemplaza para que ningun test abra un Edge de verdad.
+_lanzar = subprocess.Popen
 
 # Tamano de la ventana del login: el de la pantalla, sin pasarse de esto.
 ANCHO_MAXIMO, ALTO_MAXIMO = 1600, 1000
@@ -74,10 +94,48 @@ def listener_corriendo() -> bool:
         return True
 
 
-def main(argv=None, config=None, fabrica=None, corriendo=None) -> int:
-    argv = sys.argv[1:] if argv is None else argv
+def ruta_de_edge():
+    """msedge.exe instalado, o None."""
+    for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles")):
+        if base:
+            ruta = Path(base) / "Microsoft" / "Edge" / "Application" / "msedge.exe"
+            if ruta.exists():
+                return str(ruta)
+    return shutil.which("msedge")
+
+
+def abrir_normal(alias, cuenta, url, edge=None) -> int:
+    """Edge comun, sin Playwright, sobre el perfil de la cuenta. Espera a que
+    el operador cierre la ventana. Medido el 02/12/2026: asi Google deja
+    entrar, y despues el bot (Playwright) encontro la sesion de TopstepX."""
+    edge = edge or ruta_de_edge()
+    if not edge:
+        print("No se encontro Microsoft Edge (msedge.exe) instalado.")
+        return 1
+    comando = [edge, f"--user-data-dir={Path(cuenta.perfil).resolve()}", "--new-window",
+               *args_ventana_a_la_vista()]
+    if url:
+        comando.append(url)
+    inicio = time.monotonic()
+    proceso = _lanzar(comando)
+    print(f"Edge (normal, sin Playwright) abierto con el perfil de {alias} ({cuenta.perfil}).")
+    print("Inicia sesion a mano (con Google si la plataforma lo pide) y despues CERRA "
+          "esa ventana de Edge.")
+    proceso.wait()
+    if time.monotonic() - inicio < SEGUNDOS_MINIMOS_ABIERTO:
+        print("Edge se cerro enseguida: seguramente ya habia un Edge abierto con este "
+              "perfil. Cerralo y volve a correr este comando.")
+        return 1
+    print("Listo. La sesion quedo guardada en el perfil.")
+    return 0
+
+
+def main(argv=None, config=None, fabrica=None, corriendo=None, edge=None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
     if config is None:
         from config import CONFIG as config
+    normal = OPCION_NORMAL in argv
+    argv = [a for a in argv if a != OPCION_NORMAL]
     if len(argv) != 1:
         print(__doc__)
         return 2
@@ -103,13 +161,15 @@ def main(argv=None, config=None, fabrica=None, corriendo=None) -> int:
         print(f"La url de {cuenta.plataforma} no esta configurada en config.json; "
               "se abre una pestana vacia: navega a mano.")
         url = None
+    cuenta.perfil.mkdir(parents=True, exist_ok=True)
+    if normal:
+        return abrir_normal(alias, cuenta, url, edge)
 
     opciones = {"user_data_dir": str(cuenta.perfil), "headless": False,
                 "args": list(ARGS_SIN_FRENOS) + args_ventana_a_la_vista(),
                 "no_viewport": True}
     if config.navegador["canal"]:
         opciones["channel"] = config.navegador["canal"]
-    cuenta.perfil.mkdir(parents=True, exist_ok=True)
 
     # ejecutor_web._fabrica_real se busca al llamar (no al importar): asi la
     # red de seguridad de los tests lo puede reemplazar.

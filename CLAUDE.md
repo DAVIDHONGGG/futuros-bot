@@ -56,6 +56,10 @@ Otros comandos útiles:
   Etapa 3 lo completa).
 - `python abrir_perfil.py ALIAS`: abre el navegador de una cuenta, a la vista,
   para hacer el login a mano. Exige el listener parado.
+- `python abrir_perfil.py ALIAS --normal`: lo mismo con un **Edge común**
+  (sin Playwright). Es el que hay que usar para entrar **con Google**
+  (TopstepX): en un navegador abierto por Playwright Google dice "no es
+  seguro" y no deja entrar (02/12/2026).
 
 ## Mapa del código
 
@@ -370,6 +374,27 @@ redirige a `login.topstep.com`.
   sabemos si muestra el selector de cuenta. Se mide la primera vez que la
   sesión venza de verdad: buscar en el log "autologin con el boton" y mirar
   la captura.
+- **Medido el 02/12/2026, cuando venció** (la sesión había durado desde el
+  ~16/11): la orden `M6E buy 1 4 4 668214-39660124` (TOP2) hizo el clic en
+  "Continue with Google" y Google mostró su **pantalla de sign in pidiendo el
+  correo**: el perfil del bot no tenía sesión de Google. La orden falló
+  ANTES del clic de compra (no operó nada). El usuario confirmó que en un
+  Edge abierto por Playwright (el del bot, y también `abrir_perfil.py`)
+  Google marca "navegador no seguro" y no deja entrar; y TopstepX ya no
+  acepta correo y contraseña.
+- **Arreglo que funcionó:** con el listener parado, abrir un **Edge normal
+  (sin Playwright) sobre el perfil del bot**:
+  `msedge.exe --user-data-dir="<repo>\perfiles\TOPSTEPX" --new-window https://topstepx.com/trade`.
+  El usuario entró con Google a mano y cerró la ventana. Después, abriendo el
+  perfil como lo abre el bot (Playwright, msedge), TopstepX cargó con sesión.
+  Quedó como **`python abrir_perfil.py TOP1 --normal`** (exige el listener
+  parado y espera a que se cierre la ventana), y el error del autologin con
+  `sin_contrasena` ahora sugiere ese comando.
+- **Todavía sin medir:** ahora el perfil tiene también la sesión de Google.
+  Cuando venza la de TopstepX, el clic automático en "Continue with Google"
+  puede entrar solo (selector de cuenta de Google) o Google puede bloquearlo
+  igual por ser un navegador automatizado. Si lo bloquea, se repite el
+  arreglo de arriba.
 
 ### Ritmo de la entrada en TopstepX (16/11/2026)
 

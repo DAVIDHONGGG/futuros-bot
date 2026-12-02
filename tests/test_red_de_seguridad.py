@@ -44,6 +44,11 @@ class TestRedActiva(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             ejecutor_web._fabrica_real()
 
+    def test_no_se_puede_abrir_un_edge_comun(self):
+        import abrir_perfil
+        with self.assertRaises(RuntimeError):
+            abrir_perfil._lanzar(["msedge.exe"])
+
     def test_la_config_es_la_neutra_y_no_la_de_esta_maquina(self):
         self.assertEqual(lf.CONFIG.machine_id, "PRUEBA")
         self.assertNotEqual(lf.CONFIG.base_dir, lf.BASE_DIR)

@@ -82,6 +82,17 @@ def _playwright_bloqueado():
 
 _ew._fabrica_real = _playwright_bloqueado
 
+# Ni un Edge comun (abrir_perfil.py --normal).
+import abrir_perfil as _ap  # noqa: E402
+
+
+def _edge_bloqueado(*args, **kwargs):
+    raise RuntimeError("Un test intento abrir un Edge REAL (abrir_perfil --normal). "
+                       "Parchea abrir_perfil._lanzar.")
+
+
+_ap._lanzar = _edge_bloqueado
+
 
 # 5. Config NEUTRA: la suite no puede depender del config.local.json de esta
 #    maquina (prefijo, cuentas, dry_run...).

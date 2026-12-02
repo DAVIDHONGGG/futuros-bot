@@ -681,10 +681,14 @@ class EjecutorWeb(EjecutorBase):
             raise
         except Exception as e:
             self._capturar(page, alias, "login-fallido")
+            # Medido el 02/12/2026: Google no deja entrar en un navegador
+            # abierto por Playwright; el login se hace en un Edge comun.
+            ayuda = (f" Si Google pide iniciar sesion: parar el listener y correr  "
+                     f"python abrir_perfil.py {alias} --normal" if sin_contrasena else "")
             raise RuntimeError(
                 f"autologin de {alias}: se hizo clic en el login pero la sesion no "
                 f"aparecio ({str(e).splitlines()[0][:150]}). Mira la captura de "
-                f"logs/diagnosticos/") from e
+                f"logs/diagnosticos/.{ayuda}") from e
         log.warning(f"{alias}: sesion recuperada con autologin.")
 
     def _limpiar(self, page, plataforma, valores):

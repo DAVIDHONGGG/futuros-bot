@@ -165,6 +165,78 @@ class TestAbrirPerfil(unittest.TestCase):
         self.assertTrue(pw.detenido)
 
 
+class _ProcesoFalso:
+    def __init__(self, comando, dura=0.0):
+        self.comando, self.dura = comando, dura
+
+    def wait(self):
+        return 0
+
+
+class TestAbrirPerfilNormal(unittest.TestCase):
+    """--normal: Edge comun, sin Playwright, para entrar con Google (Google
+    bloquea el login en un navegador abierto por Playwright, 02/12/2026)."""
+
+    def setUp(self):
+        silencio = contextlib.redirect_stdout(io.StringIO())
+        self.salida = silencio.__enter__()
+        self.addCleanup(silencio.__exit__, None, None, None)
+        self.lanzados = []
+
+        def lanzar(comando):
+            self.lanzados.append(comando)
+            return _ProcesoFalso(comando)
+        parche = mock.patch.object(abrir_perfil, "_lanzar", lanzar)
+        parche.start()
+        self.addCleanup(parche.stop)
+        # Que parezca que la ventana estuvo abierta un rato.
+        parche = mock.patch.object(abrir_perfil, "SEGUNDOS_MINIMOS_ABIERTO", -1)
+        parche.start()
+        self.addCleanup(parche.stop)
+
+    def test_abre_edge_comun_sin_playwright(self):
+        pw = PlaywrightFalso()
+        cfg = config_de_prueba()
+        codigo = abrir_perfil.main(["TV1", "--normal"], config=cfg, fabrica=fabrica(pw),
+                                   corriendo=lambda: False, edge=r"C:\Edge\msedge.exe")
+        self.assertEqual(codigo, 0)
+        self.assertEqual(pw.acciones("lanzar"), [], "no tiene que pasar por Playwright")
+        comando = self.lanzados[0]
+        self.assertEqual(comando[0], r"C:\Edge\msedge.exe")
+        self.assertIn(f"--user-data-dir={cfg.cuentas['TV1'].perfil.resolve()}", comando)
+        self.assertIn("--window-position=0,0", comando)
+        self.assertEqual(comando[-1], "https://tradovate.prueba/trader")
+        # Nada de lo que delata a un navegador automatizado.
+        self.assertFalse([a for a in comando if "automation" in a or "remote-debugging" in a])
+
+    def test_la_opcion_puede_ir_antes(self):
+        codigo = abrir_perfil.main(["--normal", "tv1"], config=config_de_prueba(),
+                                   corriendo=lambda: False, edge="msedge.exe")
+        self.assertEqual(codigo, 0)
+        self.assertEqual(len(self.lanzados), 1)
+
+    def test_se_niega_con_el_listener_corriendo(self):
+        codigo = abrir_perfil.main(["TV1", "--normal"], config=config_de_prueba(),
+                                   corriendo=lambda: True, edge="msedge.exe")
+        self.assertEqual(codigo, 1)
+        self.assertEqual(self.lanzados, [])
+
+    def test_sin_edge_instalado(self):
+        with mock.patch.object(abrir_perfil, "ruta_de_edge", return_value=None):
+            codigo = abrir_perfil.main(["TV1", "--normal"], config=config_de_prueba(),
+                                       corriendo=lambda: False)
+        self.assertEqual(codigo, 1)
+        self.assertEqual(self.lanzados, [])
+
+    def test_si_edge_se_cierra_enseguida_avisa(self):
+        # Ya habia un Edge con ese perfil: el nuevo le pasa la pagina y sale.
+        with mock.patch.object(abrir_perfil, "SEGUNDOS_MINIMOS_ABIERTO", 60):
+            codigo = abrir_perfil.main(["TV1", "--normal"], config=config_de_prueba(),
+                                       corriendo=lambda: False, edge="msedge.exe")
+        self.assertEqual(codigo, 1)
+        self.assertIn("se cerro enseguida", self.salida.getvalue())
+
+
 class TestVentanaDelLogin(unittest.TestCase):
 
     def test_se_ajusta_a_la_pantalla(self):
